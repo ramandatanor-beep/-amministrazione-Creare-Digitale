@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Gestione cassa</title>
+<style>
+:root{--ink:rgb(16,18,21);--scuro:rgb(61,65,70);--mute:rgb(104,110,116);--accento:rgb(235,115,16);--bg:rgb(243,242,238);--line:rgba(104,110,116,.25);--card:#fff}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;font-variant-numeric:tabular-nums}
+main,header{max-width:1120px;margin:auto;padding:0 20px}
+header{display:flex;align-items:center;gap:12px;padding-top:20px;padding-bottom:16px}
+h1{font-size:20px;margin:0;margin-right:auto}
+h2{font-size:18px;margin:0}
+button,input{font:inherit;color:inherit;border:1px solid var(--mute);border-radius:8px;padding:8px 14px;background:#fff;min-height:42px}
+button{cursor:pointer}button:disabled{opacity:.4;cursor:default}
+button.pieno{background:var(--accento);border-color:var(--accento);color:var(--ink);font-weight:600}
+:focus-visible{outline:3px solid var(--accento);outline-offset:2px}
+.avviso{background:var(--card);border:2px solid var(--accento);border-radius:8px;padding:10px 14px;margin:0 0 16px}
+.avviso p{margin:0}
+#accesso{max-width:360px;margin:14vh auto 0}
+#accesso form{display:grid;gap:12px}
+#accesso h1{font-size:26px}
+.errore{font-weight:600;min-height:1.5em;margin:0}
+.mese{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:14px}
+.mese strong{min-width:170px;text-align:center;font-size:18px}
+.cruscotto{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:16px;margin-bottom:28px}
+.lato{display:grid;gap:16px}
+.kpi,.cassa{border-radius:12px;padding:18px 20px;background:var(--card)}
+.kpi p,.cassa p{margin:0}
+.kpi .n{font-size:26px;font-weight:650;margin:2px 0}
+.nota{font-size:14px;color:var(--mute)}
+.cassa{background:var(--ink);color:var(--bg);display:flex;flex-direction:column;justify-content:center;text-align:center}
+.cassa .n{font-size:clamp(38px,5.4vw,58px);font-weight:700;line-height:1.15;letter-spacing:-.02em;color:var(--accento)}
+.cassa .nota{color:var(--bg)}
+.blocco{background:var(--card);border-radius:12px;padding:20px;margin-bottom:20px}
+.blocco>.nota{margin:4px 0 12px}
+.due{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.due>*{min-width:0}
+.scorri{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:9px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:14px;font-weight:600;color:var(--scuro)}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+tr.tot td{font-weight:700;border-bottom:0;border-top:2px solid var(--ink)}
+.in{font-weight:600}.out{color:var(--mute)}
+.neg span,.n.neg{text-decoration:underline;text-decoration-color:var(--accento);text-decoration-thickness:3px;text-underline-offset:4px}
+.segno span{background:var(--accento);border-radius:6px;padding:3px 8px;font-weight:600}
+.campi{display:flex;flex-wrap:wrap;gap:14px;margin:12px 0}
+.campi label{display:grid;gap:4px;font-size:14px;flex:1 1 180px}
+#esito{font-size:17px;margin:0}
+@media(max-width:820px){.cruscotto{grid-template-columns:1fr 1fr}.cassa{order:-1;grid-column:1/-1;padding:28px 20px}.due{grid-template-columns:1fr;gap:0}}
+@media(max-width:480px){main,header{padding-left:12px;padding-right:12px}.kpi{padding:14px}.kpi .n{font-size:20px}.cruscotto,.lato{gap:10px}.blocco{padding:16px 12px}th,td{padding:9px 5px}.mese strong{min-width:140px}}
+</style>
+</head>
+<body>
+
+<section id="accesso" hidden>
+  <main>
+    <h1>Gestione cassa</h1>
+    <form id="modulo">
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button class="pieno" id="entra">Entra</button>
+      <p class="errore" id="errore" role="alert"></p>
+    </form>
+  </main>
+</section>
+
+<div id="sito" hidden>
+  <header>
+    <h1>Gestione cassa</h1>
+    <button id="aggiorna">Aggiorna</button>
+    <button id="esci">Esci</button>
+  </header>
+  <main>
+    <div class="avviso" id="avvisi" role="status" hidden></div>
+    <div class="mese">
+      <button id="prima" aria-label="Mese precedente">←</button>
+      <strong id="nomeMese"></strong>
+      <button id="dopo" aria-label="Mese successivo">→</button>
+    </div>
+
+    <section class="cruscotto">
+      <div class="lato">
+        <div class="kpi"><p>Cash flow operativo</p><p class="n" id="cfo"></p><p class="nota">Soldi entrati e usciti davvero con l'attività</p></div>
+        <div class="kpi"><p>Cash flow contabile</p><p class="n" id="cfc"></p><p class="nota">Utile + ammortamenti</p></div>
+      </div>
+      <div class="cassa"><p>In cassa oggi</p><p class="n" id="cassa"></p><p class="nota" id="sospesi"></p></div>
+      <div class="lato">
+        <div class="kpi"><p>Utile maturato</p><p class="n" id="utile"></p><p class="nota" id="utileAnno"></p></div>
+        <div class="kpi"><p>Fatturato</p><p class="n" id="fatturato"></p><p class="nota" id="fatturatoAnno"></p></div>
+      </div>
+    </section>
+
+    <div class="due">
+      <section class="blocco"><h2>Entrate e uscite del mese</h2><p class="nota">Soldi mossi, IVA compresa</p><div class="scorri" id="tMese"></div></section>
+      <section class="blocco"><h2>Come si forma l'utile</h2><p class="nota">Importi senza IVA</p><div class="scorri" id="tUtile"></div></section>
+    </div>
+    <section class="blocco"><h2>Mese per mese</h2><p class="nota">Ultimi 12 mesi</p><div class="scorri" id="tMesi"></div></section>
+    <section class="blocco"><h2>Magazzino</h2><p class="nota" id="notaMag"></p><div class="scorri" id="tMag"></div></section>
+    <section class="blocco"><h2>Soci</h2><p class="nota">Dall'inizio dell'attività a oggi</p><div class="scorri" id="tSoci"></div></section>
+    <section class="blocco">
+      <h2>Prova una nuova assunzione</h2>
+      <p class="nota" id="notaBase"></p>
+      <div class="campi">
+        <label>Nuovi dipendenti<input id="numDip" type="number" min="0" step="1" value="1"></label>
+        <label>Costo al mese per ciascuno, contributi compresi (€)<input id="costoDip" type="number" min="0" step="50" value="2000"></label>
+      </div>
+      <p id="esito" aria-live="polite"></p>
+    </section>
+  </main>
+</div>
+
+<script>
+// Incolla qui l'URL della Web App (finisce con /exec). Se resta vuoto, il sito mostra dati di esempio.
+const WEB_APP = 'https://script.google.com/macros/s/AKfycbyL8k4Nw1DhOyf0OahU3Egfnc6f6DTvoGDtSWSnuVcRnbzpOW4Yk4YgAqrUZ2gmux5CGQ/exec';
+
+const ESEMPIO = null;
+
+const $ = id => document.getElementById(id);
+const euro = n => n.toLocaleString('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+const nomeMese = m => {
+  const t = new Date(m + '-15T12:00:00').toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+const memoria = {
+  leggi() { try { return sessionStorage.getItem('cassa_pw') || ''; } catch (e) { return ''; } },
+  scrivi(v) { try { v ? sessionStorage.setItem('cassa_pw', v) : sessionStorage.removeItem('cassa_pw'); } catch (e) {} }
+};
+let dati = null, indice = 0, password = memoria.leggi();
+
+async function scarica() {
+  if (!WEB_APP) return ESEMPIO;
+  // La password viaggia nel corpo della richiesta, non nell'indirizzo
+  const r = await fetch(WEB_APP, { method: 'POST', body: JSON.stringify({ password: password }) });
+  if (!r.ok) throw new Error('Il foglio non risponde (' + r.status + ')');
+  const j = await r.json();
+  if (!j.ok) { const e = new Error(j.errore); e.accesso = j.accesso; throw e; }
+  return j;
+}
+
+async function carica() {
+  $('entra').disabled = $('aggiorna').disabled = true;
+  $('entra').textContent = $('aggiorna').textContent = 'Carico...';
+  $('errore').textContent = '';
+  try {
+    dati = await scarica();
+    memoria.scrivi(password);
+    indice = dati.mesi.length - 1;
+    $('accesso').hidden = true;
+    $('sito').hidden = false;
+    disegna();
+  } catch (e) {
+    const testo = e instanceof TypeError ? 'Collegamento non riuscito: controlla internet e l\'URL della Web App' : e.message;
+    if (e.accesso) esci();
+    if (dati) mostraAvvisi(['Aggiornamento non riuscito: ' + testo]);
+    else { $('accesso').hidden = false; $('errore').textContent = testo; }
+  } finally {
+    $('entra').disabled = $('aggiorna').disabled = false;
+    $('entra').textContent = 'Entra';
+    $('aggiorna').textContent = 'Aggiorna';
+  }
+}
+
+function esci() {
+  password = ''; dati = null; memoria.scrivi('');
+  $('password').value = '';
+  $('sito').hidden = true;
+  $('accesso').hidden = false;
+}
+
+function mostraAvvisi(lista) {
+  $('avvisi').hidden = !lista.length;
+  $('avvisi').replaceChildren(...lista.map(t => { const p = document.createElement('p'); p.textContent = t; return p; }));
+}
+
+// Celle: testo semplice oppure [testo, classe]. "totale" evidenzia l'ultima riga
+function tabella(id, titoli, righe, totale) {
+  if (!righe.length) { $(id).textContent = 'Nessun dato.'; return; }
+  const t = document.createElement('table');
+  const capo = t.createTHead().insertRow();
+  titoli.forEach(x => { const c = document.createElement('th'); c.scope = 'col'; c.textContent = x; capo.appendChild(c); });
+  const corpo = t.createTBody();
+  righe.forEach((r, i) => {
+    const riga = corpo.insertRow();
+    if (totale && i === righe.length - 1) riga.className = 'tot';
+    r.forEach(x => {
+      const c = riga.insertCell();
+      if (Array.isArray(x)) { const s = document.createElement('span'); s.textContent = x[0]; c.appendChild(s); c.className = x[1]; } else c.textContent = x;
+    });
+  });
+  $(id).replaceChildren(t);
+}
+
+const colore = n => [euro(n), n < 0 ? 'neg' : ''];
+
+function disegna() {
+  const d = dati, m = d.mesi[indice], ultimo = d.mesi.length - 1;
+  mostraAvvisi((WEB_APP ? [] : ['Questi sono dati di esempio: il sito non è ancora collegato al foglio.']).concat(d.avvisi));
+
+  $('nomeMese').textContent = nomeMese(m.mese);
+  $('prima').disabled = indice === 0;
+  $('dopo').disabled = indice === ultimo;
+
+  $('cassa').textContent = euro(d.cassa);
+  $('sospesi').textContent = 'Da incassare ' + euro(d.crediti) + ' · Da pagare ' + euro(d.debiti);
+  ['cfo', 'cfc', 'utile', 'fatturato'].forEach(k => {
+    $(k).textContent = euro(m[k]);
+    $(k).classList.toggle('neg', m[k] < 0);
+  });
+  const anno = m.mese.slice(0, 4);
+  const finQui = d.mesi.slice(0, indice + 1).filter(x => x.mese.startsWith(anno));
+  const somma = k => finQui.reduce((a, x) => a + x[k], 0);
+  $('utileAnno').textContent = 'Da inizio ' + anno + ': ' + euro(somma('utile'));
+  $('fatturatoAnno').textContent = 'Da inizio ' + anno + ': ' + euro(somma('fatturato'));
+
+  tabella('tMese', ['Voce', 'Entrate', 'Uscite'],
+    m.voci.map(v => v.segno > 0 ? [v.tipo, [euro(v.importo), 'in'], ''] : [v.tipo, '', [euro(v.importo), 'out']])
+      .concat([['Totale', euro(m.entrate), euro(m.uscite)]]), true);
+
+  tabella('tUtile', ['Voce', 'Importo'], [
+    ['Fatturato', euro(m.fatturato)],
+    ['Costo della merce venduta', euro(-m.costoVenduto)],
+    ['Merce scartata', euro(-m.scarti)],
+    ['Spese', euro(-m.spese)],
+    ['Stipendi', euro(-m.stipendi)],
+    ['Tasse', euro(-m.tasse)],
+    ['Ammortamenti', euro(-m.ammortamenti)]
+  ].filter((r, i) => i < 2 || r[1] !== euro(-0) && r[1] !== euro(0)).concat([['Utile', colore(m.utile)]]), true);
+
+  tabella('tMesi', ['Mese', 'Entrate', 'Uscite', 'Cash flow operativo', 'Fatturato', 'Utile', 'Cassa a fine mese'],
+    d.mesi.slice(-12).reverse().map(x => [nomeMese(x.mese), [euro(x.entrate), 'in'], [euro(x.uscite), 'out'],
+      colore(x.cfo), euro(x.fatturato), colore(x.utile), colore(x.cassaFine)]));
+
+  const valore = d.magazzino.reduce((a, p) => a + p.valore, 0);
+  const fermo = d.magazzino.filter(p => p.ferma).reduce((a, p) => a + p.valore, 0);
+  $('notaMag').textContent = 'Valore al costo ' + euro(valore) + ', di cui ' + euro(fermo) + ' fermi da almeno ' + d.giorniFerma + ' giorni';
+  tabella('tMag', ['Prodotto', 'Pezzi', 'Valore', 'Ultima vendita', 'Stato'], d.magazzino.map(p => [
+    p.nome, p.qta.toLocaleString('it-IT'), euro(p.valore),
+    p.maiVenduto ? 'Mai' : p.giorni === 0 ? 'Oggi' : p.giorni === 1 ? 'Ieri' : p.giorni + ' giorni fa',
+    p.qta < 0 ? ['Da controllare', 'segno'] : p.ferma ? ['Ferma', 'segno'] : 'In movimento']));
+
+  tabella('tSoci', ['Socio', 'Quota di utili', 'Prelevati', 'Utili non prelevati', 'Soldi versati'],
+    d.soci.map(s => [s.nome, colore(s.utili), euro(s.prelevato), colore(s.utili - s.prelevato), euro(s.versato)]));
+
+  simula();
+}
+
+function simula() {
+  if (!dati) return;
+  const chiusi = dati.mesi.slice(0, -1).slice(-3);
+  const base = chiusi.length ? chiusi : dati.mesi.slice(-1);
+  const media = base.reduce((a, x) => a + x.cfo, 0) / base.length;
+  $('notaBase').textContent = 'Parte dal cash flow operativo medio ' +
+    (chiusi.length > 1 ? 'degli ultimi ' + chiusi.length + ' mesi chiusi' : chiusi.length ? 'dell\'ultimo mese chiuso' : 'del mese in corso') +
+    ': ' + euro(media) + ' al mese';
+  const n = Math.max(0, Number($('numDip').value) || 0), c = Math.max(0, Number($('costoDip').value) || 0);
+  const nuovo = media - n * c;
+  let t;
+  if (nuovo >= 0) t = 'Sostenibile: restano ' + euro(nuovo) + ' al mese.';
+  else if (dati.cassa <= 0) t = 'Non sostenibile: mancano ' + euro(-nuovo) + ' al mese e la cassa è già vuota.';
+  else {
+    const mesi = Math.floor(dati.cassa / -nuovo);
+    t = 'Mancano ' + euro(-nuovo) + ' al mese: la cassa attuale li copre per ' +
+      (mesi < 1 ? 'meno di un mese.' : mesi === 1 ? 'circa 1 mese.' : 'circa ' + mesi + ' mesi.');
+  }
+  $('esito').textContent = t;
+}
+
+$('modulo').addEventListener('submit', e => { e.preventDefault(); password = $('password').value; carica(); });
+$('aggiorna').addEventListener('click', carica);
+$('esci').addEventListener('click', esci);
+$('prima').addEventListener('click', () => { indice--; disegna(); });
+$('dopo').addEventListener('click', () => { indice++; disegna(); });
+$('numDip').addEventListener('input', simula);
+$('costoDip').addEventListener('input', simula);
+
+if (!WEB_APP) $('esci').hidden = true;
+if (!WEB_APP || password) carica(); else $('accesso').hidden = false;
+</script>
+</body>
+</html>
